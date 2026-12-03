@@ -1,90 +1,69 @@
-import joblib
-import onnxruntime as rt
-import numpy as np
-import pandas as pd
-from fastapi import FastAPI, HTTPException
+"""FastAPI service for hourly bike demand forecasts.
+
+    uvicorn src.api.main:app --port 8000      # docs at /docs
+"""
+from __future__ import annotations
+
 from contextlib import asynccontextmanager
 
-from src.api.schemas import PredictionRequest, PredictionResponse
-from src.config import SCALER_PATH, MODEL_PATH
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
 
-scaler = None
-onnx_session = None
+from src.api.predictor import DemandPredictor
+from src.api.schemas import BatchRequest, BatchResponse, ForecastResponse, Health, HourConditions
+from src.config import MODEL_CARD_PATH, MODEL_PATH
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # This is done once.(Startup)
-    global scaler, onnx_session
-    print("[*] Loading Scaler and ONNX Model...")
-    try:
-        scaler = joblib.load(SCALER_PATH)
-        onnx_session = rt.InferenceSession(str(MODEL_PATH))
-        print("[*] Model components loaded successfully.")
-    except Exception as e:
-        print(f"Error loading model components: {e}")
+    # Fail fast: if the model or its card is missing or inconsistent, the
+    # service does not start, instead of answering every request with a 500.
+    app.state.predictor = DemandPredictor(MODEL_PATH, MODEL_CARD_PATH)
     yield
-    print("[*] Shutting down...")
 
-app = FastAPI(title="Seoul Bike Demand Forecaster API", lifespan=lifespan)
 
-@app.get("/")
-def read_root():
-    return {"message": "Bike Demand Forecasting API is running. Go to /docs for Swagger UI."}
+app = FastAPI(
+    title="Seoul Bike Demand Forecaster",
+    description="Hourly rental demand forecasts from date, hour and weather. "
+                "Gradient boosting with a Poisson loss, served with ONNX Runtime.",
+    version="2.0.0",
+    lifespan=lifespan,
+)
 
-@app.post("/predict", response_model=PredictionResponse)
-def predict_demand(request: PredictionRequest):
-    try:
-        # 1. Convert incoming JSON request to a dictionary, then to a DataFrame (1 row)
-        data = request.model_dump()
-        df = pd.DataFrame([data])
-        
-        # 2. Re-apply the EXACT same feature engineering from training
-        # Create Dummy variables manually based on our schema
-        df['Seasons_Autumn'] = 1 if data['Season'] == 'Autumn' else 0
-        df['Seasons_Spring'] = 1 if data['Season'] == 'Spring' else 0
-        df['Seasons_Summer'] = 1 if data['Season'] == 'Summer' else 0
-        df['Seasons_Winter'] = 1 if data['Season'] == 'Winter' else 0
-        
-        df['Holiday_Holiday'] = 1 if data['Holiday'] == 'Holiday' else 0
-        df['Functioning_Day_Yes'] = 1 if data['Functioning_Day'] == 'Yes' else 0
-        
-        df['Day_Type_Leisure'] = 1 if data['Day_Type'] == 'Leisure' else 0
-        df['Day_Type_Work'] = 1 if data['Day_Type'] == 'Work' else 0
-        
-        df['Hour_Sin'] = np.sin(2 * np.pi * df['Hour'] / 24)
-        df['Hour_Cos'] = np.cos(2 * np.pi * df['Hour'] / 24)
-        df['Month_Sin'] = np.sin(2 * np.pi * df['Month'] / 12)
-        df['Month_Cos'] = np.cos(2 * np.pi * df['Month'] / 12)
-        df['Is_Peak_Hour'] = 1 if df['Hour'][0] in [8, 18, 19] else 0
-        df['Temp_Humidity_Interaction'] = df['Temperature'][0] * df['Humidity'][0]
-        
-        # Ensure correct column order exactly as the model expects
-        expected_columns = [
-            'Temperature', 'Humidity', 'Wind_Speed', 'Visibility', 'Solar_Radiation',
-            'Rainfall', 'Snowfall', 'Seasons_Autumn', 'Seasons_Spring', 'Seasons_Summer',
-            'Seasons_Winter', 'Holiday_Holiday', 'Functioning_Day_Yes', 'Day_Type_Leisure',
-            'Day_Type_Work', 'Hour_Sin', 'Hour_Cos', 'Month_Sin', 'Month_Cos',
-            'Is_Peak_Hour', 'Temp_Humidity_Interaction'
-        ]
-        
-        features_df = df[expected_columns]
-        
-        features_scaled = scaler.transform(features_df)
-        
-        # Predict using ONNX Runtime
-        input_name = onnx_session.get_inputs()[0].name
-        output_name = onnx_session.get_outputs()[0].name
-        
-        prediction = onnx_session.run([output_name], {input_name: features_scaled.astype(np.float32)})[0]
-        predicted_count = int(prediction[0][0])
-        
-        # Prevent negative predictions
-        predicted_count = max(0, predicted_count)
-        
-        return {
-            "expected_bike_demand": predicted_count,
-            "message": "Prediction calculated successfully"
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+
+def predictor(request: Request) -> DemandPredictor:
+    return request.app.state.predictor
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse("/docs")
+
+
+@app.get("/health", response_model=Health, tags=["service"])
+def health(request: Request) -> Health:
+    return Health(status="ok", model_version=predictor(request).version)
+
+
+@app.get("/model", tags=["service"])
+def model_card(request: Request) -> dict:
+    """The model card: features, training data range and backtest results."""
+    return predictor(request).card
+
+
+@app.post("/predict", response_model=ForecastResponse, tags=["forecast"])
+def predict(hour: HourConditions, request: Request) -> ForecastResponse:
+    p = predictor(request)
+    forecast = p.predict([hour.model_dump()])[0]
+    return ForecastResponse(model_version=p.version, **forecast)
+
+
+@app.post("/predict/batch", response_model=BatchResponse, tags=["forecast"])
+def predict_batch(batch: BatchRequest, request: Request) -> BatchResponse:
+    p = predictor(request)
+    forecasts = p.predict([h.model_dump() for h in batch.hours])
+    return BatchResponse(
+        model_version=p.version,
+        forecasts=forecasts,
+        total_rentals=sum(f["predicted_rentals"] for f in forecasts),
+    )

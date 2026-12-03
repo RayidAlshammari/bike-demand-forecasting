@@ -1,0 +1,92 @@
+{
+  "model": "hgb_poisson",
+  "label": "Gradient boosting, Poisson loss",
+  "version": "2026.12.03",
+  "trained_at": "2026-12-03T16:25:26+00:00",
+  "features": [
+    "temperature",
+    "humidity",
+    "wind_speed",
+    "visibility",
+    "solar_radiation",
+    "rainfall",
+    "snowfall",
+    "hour",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos",
+    "day_of_week",
+    "is_weekend",
+    "is_holiday",
+    "is_day_off",
+    "is_peak_hour",
+    "is_raining",
+    "season_winter",
+    "season_spring",
+    "season_summer",
+    "season_autumn"
+  ],
+  "onnx_input": "features",
+  "output_transform": "exp",
+  "training_rows": 8465,
+  "data_range": [
+    "2017-12-01",
+    "2018-11-30"
+  ],
+  "evaluation": {
+    "method": "rolling-origin backtest, 12 weekly folds, expanding window, functioning hours",
+    "test_period": [
+      "2018-09-08",
+      "2018-11-30"
+    ],
+    "backtest": {
+      "r2": 0.8866,
+      "rmse": 204.5,
+      "mae": 131.4
+    },
+    "random_split_reference": {
+      "r2": 0.9411,
+      "rmse": 152.6,
+      "mae": 76.0
+    },
+    "candidates": {
+      "baseline": {
+        "r2": 0.4786,
+        "rmse": 438.4,
+        "mae": 318.0
+      },
+      "ridge": {
+        "r2": 0.6005,
+        "rmse": 383.8,
+        "mae": 289.3
+      },
+      "mlp": {
+        "r2": 0.8392,
+        "rmse": 243.4,
+        "mae": 159.3
+      },
+      "random_forest": {
+        "r2": 0.8563,
+        "rmse": 230.2,
+        "mae": 151.3
+      },
+      "hgb_squared": {
+        "r2": 0.8849,
+        "rmse": 206.0,
+        "mae": 133.9
+      },
+      "hgb_poisson": {
+        "r2": 0.8866,
+        "rmse": 204.5,
+        "mae": 131.4
+      }
+    }
+  },
+  "onnx_max_relative_gap": 2.538529156337268e-06,
+  "environment": {
+    "python": "3.11.18",
+    "scikit-learn": "1.5.2",
+    "onnxruntime": "1.19.2"
+  }
+}

@@ -1,18 +1,7 @@
-# Data Manipulation & EDA
-pandas
-numpy
-matplotlib
-seaborn
-
-# Machine Learning & MLOps
-scikit-learn
-joblib
-
-# ONNX Model Conversion & Runtime
-skl2onnx
-onnxruntime
-
-# API Serving
-fastapi
-uvicorn[standard]
-pydantic
+# Serving: what the API container needs
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+numpy==1.26.4
+pandas==2.2.3
+onnxruntime==1.19.2

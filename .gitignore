@@ -1,16 +1,13 @@
 # Environments
 .env
-.venv
-env/
+.venv/
 venv/
-
-# Data and Models
-data/raw/*
-data/processed/*
-models/*
-!models/.gitkeep
 
 # Python artifacts
 __pycache__/
 *.py[cod]
-*$py.class
+.pytest_cache/
+
+# Scratch outputs (the published model, card and reports are tracked on purpose)
+data/processed/
+.DS_Store

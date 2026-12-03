@@ -1,0 +1,11 @@
+# Training, evaluation and tests (includes the serving stack)
+-r requirements.txt
+scikit-learn==1.5.2
+skl2onnx==1.17.0
+onnx==1.16.2
+# protobuf 5+ rejects the boolean node attributes skl2onnx writes for tree models
+protobuf==4.25.5
+matplotlib==3.9.3
+seaborn==0.13.2
+pytest==8.3.4
+httpx==0.28.1

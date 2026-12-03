@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: bike-demand
+    folder: Bike demand
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

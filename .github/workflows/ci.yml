@@ -33,3 +33,29 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
           curl -sf -X POST localhost:8000/predict -H 'Content-Type: application/json' \
             -d '{"date":"2018-07-12","hour":18,"temperature":27.5,"humidity":55,"wind_speed":1.8,"visibility":1800,"solar_radiation":0.9,"rainfall":0,"snowfall":0}'
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prometheus config and alert rules
+        run: |
+          sed 's#/etc/prometheus/alerts.yml#/cfg/alerts.yml#' deploy/monitoring/prometheus.yml > /tmp/prometheus.yml
+          docker run --rm -v "$PWD/deploy/monitoring:/cfg" -v /tmp/prometheus.yml:/tmp/prometheus.yml \
+            --entrypoint promtool prom/prometheus:v2.55.1 check config /tmp/prometheus.yml
+      - name: Compose file
+        run: docker compose -f deploy/monitoring/docker-compose.yml config --quiet

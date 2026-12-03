@@ -13,3 +13,7 @@ reports/
 tests/
 src/pipeline/
 README.md
+deploy/
+infra/
+scripts/
+docs/

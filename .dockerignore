@@ -1,17 +1,15 @@
-# Environments
-.venv/
-.env
-
-# Git & Cache
 .git/
+.github/
+.venv/
+venv/
+.env
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
 .DS_Store
-
-# Exclude Training Data & Experimentation
 data/
 notebooks/
+reports/
+tests/
 src/pipeline/
-
-# Documentation
 README.md

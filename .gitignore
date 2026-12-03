@@ -11,3 +11,10 @@ __pycache__/
 # Scratch outputs (the published model, card and reports are tracked on purpose)
 data/processed/
 .DS_Store
+
+# Terraform: state and local variables stay out of git
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/terraform.tfvars
+infra/terraform/.terraform.lock.hcl

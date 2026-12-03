@@ -1,0 +1,42 @@
+groups:
+  - name: bike-api
+    rules:
+      - alert: BikeApiDown
+        expr: up{job="bike-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Bike demand API is not answering scrapes
+          runbook: docs/OPERATIONS.md#service-down
+
+      - alert: BikeApiHighErrorRate
+        expr: |
+          sum(rate(bike_api_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(bike_api_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5% of requests fail with a 5xx error
+          runbook: docs/OPERATIONS.md#bad-release
+
+      - alert: BikeApiSlowP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(bike_api_request_duration_seconds_bucket{path=~"/predict.*"}[5m]))) > 0.25
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 95th percentile forecast latency is above 250 ms
+
+      - alert: BikeApiForecastShift
+        expr: |
+          histogram_quantile(0.5, sum by (le) (rate(bike_api_predicted_rentals_bucket[1h]))) > 2500
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: Median forecast is far above anything seen in training; check the inputs
+          runbook: docs/OPERATIONS.md#suspicious-forecasts

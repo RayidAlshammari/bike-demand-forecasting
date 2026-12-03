@@ -53,3 +53,19 @@ def test_batch_matches_single_predictions(client, hour):
     singles = [client.post("/predict", json=h).json()["predicted_rentals"] for h in hours]
     assert [f["predicted_rentals"] for f in batch["forecasts"]] == singles
     assert batch["total_rentals"] == sum(singles)
+
+
+def test_metrics_expose_traffic_and_forecasts(client, hour):
+    client.post("/predict", json=hour)
+    client.post("/predict", json={**hour, "is_functioning": False})
+    body = client.get("/metrics").text
+    assert 'bike_api_requests_total{method="POST",path="/predict",status="200"}' in body
+    assert 'bike_api_forecasts_total{service="open"}' in body
+    assert 'bike_api_forecasts_total{service="closed"}' in body
+    assert "bike_api_request_duration_seconds_bucket" in body
+    assert 'bike_api_model_info{model="hgb_poisson"' in body
+
+
+def test_unknown_paths_do_not_create_new_metric_labels(client):
+    client.get("/no-such-page-123")
+    assert "/no-such-page-123" not in client.get("/metrics").text
